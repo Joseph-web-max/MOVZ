@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOVZ Connection Check</title>
+<style>
+body{margin:0;padding:20px;background:#0b0e16;color:#f4f6fb;font:16px system-ui;max-width:760px;margin:auto}section{background:#151c2b;border:1px solid #2a354b;border-radius:14px;padding:18px;margin:16px 0}input{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:12px;border-radius:8px;background:#0d1421;color:white;border:1px solid #39465f}button{padding:12px 18px;background:#8b5cf6;color:white;border:0;border-radius:8px;font-weight:bold}#result{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1421;padding:14px;border-radius:8px;min-height:80px;color:#cbd5e1}.ok{color:#86efac!important}.bad{color:#fda4af!important}
+</style></head><body>
+<h1>MOVZ connection check</h1><p>This safe test only signs in and reads the source list. It does not add, edit, or delete anything.</p>
+<section><label>Admin email</label><input id="email" type="email" autocomplete="username"><label>Password</label><input id="password" type="password" autocomplete="current-password"><button id="run" onclick="runCheck()">Test Supabase connection</button></section>
+<section><h2>Test results</h2><div id="result">Waiting for test…</div></section>
+<script src="movz-config.js"></script><script>
+const cfg=window.MOVZ_CONFIG||{},base=(cfg.SUPABASE_URL||"").replace(/\/$/,""),key=cfg.SUPABASE_PUBLISHABLE_KEY||"",out=document.getElementById("result");
+function show(s,cls=""){out.className=cls;out.textContent+=s+"\n"}
+async function timedFetch(url,options,label){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{return await fetch(url,{...options,signal:controller.signal})}catch(e){if(e.name==="AbortError")throw Error(label+" timed out after 10 seconds.");throw Error(label+" failed: "+e.message)}finally{clearTimeout(timer)}}
+async function runCheck(){out.textContent="";out.className="";document.getElementById("run").disabled=true;try{
+if(!base||!key)throw Error("Configuration missing: movz-config.js did not provide the Supabase URL or publishable key.");
+show("1. Configuration loaded: "+base);
+show("2. Signing in…");
+const auth=await timedFetch(base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json",apikey:key},body:JSON.stringify({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value})},"Sign-in request");
+const authText=await auth.text();let a;try{a=JSON.parse(authText)}catch{a={message:authText}}
+if(!auth.ok)throw Error("Sign-in returned HTTP "+auth.status+": "+(a.msg||a.message||a.error_description||authText));
+if(!a.access_token)throw Error("Sign-in response did not contain an access token.");
+let claims={};try{claims=JSON.parse(atob(a.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))}catch{}
+show("3. Sign-in successful. Admin role in token: "+(claims.app_metadata?.role||"NOT FOUND"),claims.app_metadata?.role==="admin"?"ok":"bad");
+show("4. Reading MOVZ source table…");
+const res=await timedFetch(base+"/rest/v1/movz_video_sources?select=id,movie_title,created_at&order=created_at.desc&limit=5",{method:"GET",headers:{apikey:key,Authorization:"Bearer "+a.access_token,Accept:"application/json"}},"Database request");
+const raw=await res.text();let data;try{data=raw?JSON.parse(raw):[]}catch{data={message:raw}}
+if(!res.ok)throw Error("Database returned HTTP "+res.status+": "+(data.message||data.hint||raw));
+show("5. Database read successful. Rows returned: "+data.length,"ok");
+show(JSON.stringify(data,null,2));
+}catch(e){show("TEST FAILED: "+e.message,"bad")}finally{document.getElementById("run").disabled=false}}
+</script></body></html>
