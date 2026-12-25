@@ -23,7 +23,10 @@ Deno.serve(async req=>{
  }
  if(action==="save"){
   const p=body.provider||{};
-  if(!p.name||!safeHttp(p.base_url)||!p.rights_note)return json({error:"Provider name, valid HTTP(S) base URL and rights note are required"},400);
+  // Accept URL-only submissions from older or cached generator pages; all new providers remain disabled and unverified.
+  if(!p.name&&safeHttp(p.base_url))p.name=new URL(p.base_url).hostname;
+  if(!p.rights_note)p.rights_note="Pending rights review — not yet verified.";
+  if(!p.name||!safeHttp(p.base_url)||!p.rights_note)return json({error:"A valid HTTP(S) base URL is required"},400);
   if(p.mode==="api"&&(!p.endpoint_template||!p.video_url_path))return json({error:"API endpoint template and video URL JSON path are required"},400);
   const record={name:p.name,mode:p.mode==="api"?"api":"embed",base_url:p.base_url,endpoint_template:p.endpoint_template||null,auth_type:["none","header","query"].includes(p.auth_type)?p.auth_type:"none",auth_name:p.auth_name||null,api_key:p.api_key||null,response_path:p.response_path||null,video_url_path:p.video_url_path||null,embed_url_template:p.embed_url_template||null,rights_note:p.rights_note,rights_verified:false,enabled:false,updated_at:new Date().toISOString()};
   let q=body.id?admin.from("movz_source_providers").update(record).eq("id",body.id):admin.from("movz_source_providers").insert(record);
