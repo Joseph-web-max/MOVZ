@@ -15,10 +15,10 @@
     const items=matches(id,title);
     if(!items.length){host.innerHTML='<div class="notice">No authorized video source is registered for this title yet. MOVZ will show playback options when an administrator adds a permitted source.</div>';return}
     host.innerHTML=items.map((s,i)=>{
-      const kind=s.kind||"external", stream=s.url||"", download=s.downloadUrl||"";
+      const kind=s.kind||"external", stream=s.url||"", download=s.downloadUrl||"";\n      const acts=Array.isArray(s.actions)?s.actions:(s.actions==="both"?["stream","download"]:[s.actions||"stream"]);
       const valid=safeUrl(stream), validDownload=safeUrl(download);
       let play="";
-      if((s.actions||"stream").includes("stream") && valid){
+      if(acts.includes("stream") && valid){
         if(kind==="direct"){
           play='<video controls playsinline preload="metadata" style="width:100%;max-height:440px;border-radius:12px;background:#000" src="'+esc(valid.href)+'"></video>';
         } else if(kind==="youtube"){
@@ -30,7 +30,7 @@
           play='<a class="button-link" target="_blank" rel="noopener noreferrer" href="'+esc(valid.href)+'">Open provider to watch ↗</a>';
         }
       }
-      const dl=(s.actions||"stream").includes("download")&&validDownload?'<a class="button-link secondary" href="'+esc(validDownload.href)+'" target="_blank" rel="noopener noreferrer">Download ('+esc(s.quality||"Available") +') ↗</a>':"";
+      const dl=acts.includes("download")&&validDownload?'<a class="button-link secondary" href="'+esc(validDownload.href)+'" target="_blank" rel="noopener noreferrer">Download ('+esc(s.quality||"Available") +') ↗</a>':"";
       return '<div class="notice" style="margin-top:12px"><b>'+esc(s.provider||"Authorized source")+'</b> · '+esc(s.quality||"Quality varies")+'<div class="actions" style="margin:10px 0">'+(play?'<span>'+play+'</span>':"")+dl+'</div><small>Rights note: '+esc(s.rights)+'</small></div>';
     }).join("");
   }
