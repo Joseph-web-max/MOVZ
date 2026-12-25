@@ -15,7 +15,8 @@
     const items=matches(id,title);
     if(!items.length){host.innerHTML='<div class="notice">No authorized video source is registered for this title yet. MOVZ will show playback options when an administrator adds a permitted source.</div>';return}
     host.innerHTML=items.map((s,i)=>{
-      const kind=s.kind||"external", stream=s.url||"", download=s.downloadUrl||"";\n      const acts=Array.isArray(s.actions)?s.actions:(s.actions==="both"?["stream","download"]:[s.actions||"stream"]);
+      const kind=s.kind||"external", stream=s.url||"", download=s.downloadUrl||"";
+      const acts=Array.isArray(s.actions)?s.actions:(s.actions==="both"?["stream","download"]:[s.actions||"stream"]);
       const valid=safeUrl(stream), validDownload=safeUrl(download);
       let play="";
       if(acts.includes("stream") && valid){
