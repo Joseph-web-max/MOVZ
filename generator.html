@@ -42,7 +42,27 @@
 <div id="sources"><p class="muted">Sign in to load your shared records.</p></div>
 </section>
 <section class="panel">
-<h2>Connection details</h2>
+<h2>4. Multi-provider integrations</h2>
+<p class="small">Add as many authorized providers as you need. Embed providers use URL templates; API providers use an endpoint template and a JSON path to the returned video URL. API keys are sent to the server-side gateway and are never returned in public listings.</p>
+<input id="providerRecordId" type="hidden">
+<label for="pName">Provider name</label><input id="pName" placeholder="Provider name">
+<div class="row"><div><label for="pMode">Integration type</label><select id="pMode"><option value="embed">Embed URL provider (no API key required)</option><option value="api">API provider</option></select></div><div><label for="pBase">Base URL / embed URL</label><input id="pBase" placeholder="https://provider.example"></div></div>
+<div id="apiFields">
+<label for="pEndpoint">API endpoint template</label><input id="pEndpoint" placeholder="https://api.example/movie/{tmdb_id}">
+<p class="small">Placeholders supported: {tmdb_id}, {imdb_id}, {query}.</p>
+<div class="row"><div><label for="pAuthType">API authentication</label><select id="pAuthType"><option value="none">No API key</option><option value="header">API key in request header</option><option value="query">API key in query parameter</option></select></div><div><label for="pAuthName">Header / query parameter name</label><input id="pAuthName" placeholder="X-API-Key or api_key"></div></div>
+<label for="pApiKey">API key (leave blank if not required)</label><input id="pApiKey" type="password" autocomplete="off" placeholder="Provider API key">
+<label for="pResponsePath">Response object path (optional)</label><input id="pResponsePath" placeholder="data">
+<label for="pVideoPath">Video URL JSON path</label><input id="pVideoPath" placeholder="stream.url">
+</div>
+<label for="pEmbed">Embed URL template (embed providers)</label><input id="pEmbed" placeholder="https://provider.example/embed/movie/{imdb_id}">
+<label for="pRights">Distribution rights / permission note</label><textarea id="pRights" rows="2" placeholder="Licence or written permission details"></textarea>
+<div class="actions"><button onclick="saveProvider()">Save provider</button><button class="secondary" onclick="clearProviderForm()">Clear</button><button class="secondary" onclick="loadProviders()">Refresh providers</button></div>
+<div id="providerStatus" class="status hidden"></div>
+<div id="providerList"><p class="muted">Sign in to manage providers.</p></div>
+</section>
+<section class="panel">
+<h2>5. Connection details</h2>
 <p class="small">If a request fails, the exact HTTP status and Supabase message will appear here. Never share your password or service-role key.</p>
 <div id="diagnostic" class="status">Connection test has not been run.</div>
 </section>
@@ -83,6 +103,7 @@ async function login(){
   const role=claims.app_metadata?.role||"not present in token";
   show($("authStatus"),"Signed in. Token admin role: "+role+". Loading records…");
   await loadSources();
+  await loadProviders();
  }catch(error){token="";show($("authStatus"),"Sign-in failed: "+error.message,"bad");}
  finally{btn.disabled=false;}
 }
@@ -150,6 +171,29 @@ function clearForm(){editingId="";["title","movieId","provider","url","downloadU
 async function toggleVerify(id,value){try{await db("movz_video_sources?id=eq."+encodeURIComponent(id),"PATCH",{rights_verified:value});await loadSources();}catch(error){show($("authStatus"),"Could not update verification: "+error.message,"bad");}}
 async function toggleEnabled(id,value){try{await db("movz_video_sources?id=eq."+encodeURIComponent(id),"PATCH",{enabled:value});await loadSources();}catch(error){show($("authStatus"),"Could not update status: "+error.message,"bad");}}
 async function deleteSource(id){if(!confirm("Permanently delete this source record?"))return;try{await db("movz_video_sources?id=eq."+encodeURIComponent(id),"DELETE");await loadSources();}catch(error){show($("authStatus"),"Could not delete record: "+error.message,"bad");}}
+
+async function providerCall(payload){
+ const response=await timedFetch(base+"/functions/v1/movz-provider-gateway",{method:"POST",headers:{"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+token},body:JSON.stringify(payload)},15000);
+ return readResponse(response);
+}
+function providerStatus(message,type){show($("providerStatus"),message,type);}
+function clearProviderForm(){ $("providerRecordId").value="";["pName","pBase","pEndpoint","pAuthName","pApiKey","pResponsePath","pVideoPath","pEmbed","pRights"].forEach(id=>$(id).value="");$("pMode").value="embed";$("pAuthType").value="none";$("providerStatus").classList.add("hidden");}
+async function saveProvider(){
+ try{
+  const p={name:$("pName").value.trim(),mode:$("pMode").value,base_url:$("pBase").value.trim(),endpoint_template:$("pEndpoint").value.trim(),auth_type:$("pAuthType").value,auth_name:$("pAuthName").value.trim(),api_key:$("pApiKey").value,response_path:$("pResponsePath").value.trim(),video_url_path:$("pVideoPath").value.trim(),embed_url_template:$("pEmbed").value.trim(),rights_note:$("pRights").value.trim()};
+  await providerCall({action:"save",id:$("providerRecordId").value||undefined,provider:p});
+  providerStatus("Provider saved disabled and unverified. Check its distribution rights, then verify and enable it below.","good");clearProviderForm();await loadProviders();
+ }catch(e){providerStatus("Could not save provider: "+e.message,"bad");}
+}
+async function loadProviders(){
+ if(!token){$("providerList").innerHTML="<p class='muted'>Sign in to manage providers.</p>";return;}
+ try{const data=await providerCall({action:"list-admin"});const rows=data.providers||[];
+ $("providerList").innerHTML=rows.length?rows.map(p=>"<article class='source'><b>"+esc(p.name)+"</b> · "+esc(p.mode)+" <span class='pill'>"+(p.rights_verified?"VERIFIED":"UNVERIFIED")+"</span><br><small>"+esc(p.base_url)+" · Enabled: "+(p.enabled?"Yes":"No")+"</small><div class='actions'><button onclick=\"providerToggle('"+esc(p.id)+"',"+(!p.rights_verified)+","+(p.enabled)+")\">"+(p.rights_verified?"Unverify":"Verify rights")+"</button><button class='secondary' onclick=\"providerToggle('"+esc(p.id)+"',"+(p.rights_verified)+","+(!p.enabled)+")\">"+(p.enabled?"Disable":"Enable")+"</button><button class='danger' onclick=\"deleteProvider('"+esc(p.id)+"')\">Delete</button></div></article>").join(""):"<p class='muted'>No providers added yet.</p>";
+ }catch(e){$("providerList").innerHTML="<p style='color:var(--bad)'>"+esc(e.message)+"</p>";}
+}
+async function providerToggle(id,verified,enabled){try{await providerCall({action:"set-status",id,rights_verified:verified,enabled});await loadProviders();}catch(e){providerStatus(e.message,"bad");}}
+async function deleteProvider(id){if(!confirm("Delete this provider?"))return;try{await providerCall({action:"delete",id});await loadProviders();}catch(e){providerStatus(e.message,"bad");}}
+
 </script>
 </body>
 </html>
