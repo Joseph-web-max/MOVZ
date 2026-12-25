@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 function atPath(obj,path){return (path||"").split(".").filter(Boolean).reduce((v,k)=>v?.[k],obj);}
-function safeHttp(s){try{const u=new URL(s);return ["https:","http:"].includes(u.protocol)&&!["localhost","127.0.0.1","0.0.0.0","::1"].includes(u.hostname)?u:null}catch{return null}}
+function safeHttp(s){try{const u=new URL(s),h=u.hostname.toLowerCase();const ip=/^(\\d{1,3}\\.){3}\\d{1,3}$/.test(h)||h.startsWith("[");const local=h==="localhost"||h.endsWith(".localhost")||h.endsWith(".local")||h.endsWith(".internal");return ["https:","http:"].includes(u.protocol)&&!ip&&!local?u:null}catch{return null}}
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"POST required"},405);
