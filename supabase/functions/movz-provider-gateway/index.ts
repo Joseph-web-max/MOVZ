@@ -12,7 +12,7 @@ Deno.serve(async req=>{
  const admin=createClient(url,secret);
  let body:any;try{body=await req.json()}catch{return json({error:"Invalid JSON"},400)}
  const action=body.action;
- if(["save","delete","list-admin","test"].includes(action)){
+ if(["save","delete","list-admin","set-status","test"].includes(action)){
   const auth=req.headers.get("Authorization")||"";
   const token=auth.replace(/^Bearer\s+/i,"");
   if(!token)return json({error:"Sign in required"},401);
@@ -27,6 +27,14 @@ Deno.serve(async req=>{
   const record={name:p.name,mode:p.mode==="api"?"api":"embed",base_url:p.base_url,endpoint_template:p.endpoint_template||null,auth_type:["none","header","query"].includes(p.auth_type)?p.auth_type:"none",auth_name:p.auth_name||null,api_key:p.api_key||null,response_path:p.response_path||null,video_url_path:p.video_url_path||null,embed_url_template:p.embed_url_template||null,rights_note:p.rights_note,rights_verified:false,enabled:false,updated_at:new Date().toISOString()};
   let q=body.id?admin.from("movz_source_providers").update(record).eq("id",body.id):admin.from("movz_source_providers").insert(record);
   const {error:e}=await q;if(e)return json({error:e.message},400);return json({ok:true,message:"Provider saved disabled and unverified. Verify rights before enabling."});
+ }
+ if(action==="set-status"){
+  const {error}=await admin.from("movz_source_providers").update({enabled:!!body.enabled,rights_verified:!!body.rights_verified,updated_at:new Date().toISOString()}).eq("id",body.id);
+  return error?json({error:error.message},400):json({ok:true});
+ }
+ if(action==="list-public"){
+  const {data,error}=await admin.from("movz_source_providers").select("id,name,mode,base_url,embed_url_template").eq("enabled",true).eq("rights_verified",true);
+  return error?json({error:error.message},400):json({providers:data});
  }
  if(action==="delete"){
   const {error}=await admin.from("movz_source_providers").delete().eq("id",body.id);return error?json({error:error.message},400):json({ok:true});
