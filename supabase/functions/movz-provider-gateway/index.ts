@@ -16,7 +16,8 @@ Deno.serve(async req=>{
   const auth=req.headers.get("Authorization")||"";
   const token=auth.replace(/^Bearer\s+/i,"");
   if(!token)return json({error:"Sign in required"},401);
-  const userClient=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"",{global:{headers:{Authorization:"Bearer "+token}}});
+  const pub=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||(()=>{try{return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}").default}catch{return ""}})();
+  const userClient=createClient(url,pub,{global:{headers:{Authorization:"Bearer "+token}}});
   const {data:{user},error}=await userClient.auth.getUser(token);
   if(error||!user||user.app_metadata?.role!=="admin")return json({error:"MOVZ administrator access required"},403);
  }
