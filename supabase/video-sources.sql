@@ -42,3 +42,7 @@ create policy "MOVZ admins manage video sources"
 
 -- For 4K, use quality='4K' only when the provider actually supplies it.
 -- Never mark a title rights_verified until distribution rights are checked.
+
+-- Explicit API privileges for the browser roles; row-level security still controls each row.
+grant select on public.movz_video_sources to anon, authenticated;
+grant insert, update, delete on public.movz_video_sources to authenticated;
