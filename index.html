@@ -53,14 +53,65 @@ function renderGenres(){ $("#genres").innerHTML=genres.map(x=>`<button class="${
 function setGenre(g){activeGenre=g;renderGenres();let list=movies.filter(m=>g==="All"||(m.genre===g)||((m.genre_ids||[]).some(id=>genreMap[id]===g)));$("#listTitle").textContent=g==="All"?"Trending now":g;render(list)}
 const genreMap={28:"Action",12:"Adventure",16:"Animation",35:"Comedy",99:"Documentary",18:"Drama",27:"Horror",10749:"Romance",878:"Sci-Fi",53:"Thriller"};
 function getMovie(id){return movies.find(m=>String(m.id)===String(id))||demo.find(m=>String(m.id)===String(id))}
-function details(id){let m=getMovie(id);if(!m)return;let title=m.title||m.name;let img=poster(m);$("#modalTitle").textContent=title;$("#modalBody").innerHTML=`<div class="detail">${img?`<img src="${img}" alt="">`:'<div class="poster"></div>'}<div><div class="eyebrow">${(m.release_date||m.year||"").toString().slice(0,4)} · ★ ${m.vote_average??m.rating??"—"}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(m.overview||"No description available.")}</p><div>${(m.genre||"Movie")} ${(m.original_language?`· ${m.original_language.toUpperCase()}`:"")}</div><div class="actions"><button onclick="toggleSave('${m.id}')">＋ Add to My List</button><button class="secondary" onclick="trailer('${escapeHtml(title)}')">Find trailer</button></div><div class="notice">Playback and downloads appear here after an administrator adds a licensed or otherwise authorized video source.</div><div id="trailerResult"></div></div></div>`;$("#modal").classList.add("open")}
+async function details(id){let m=getMovie(id); try { if (m && !m.runtime && !m.genres) m = await tmdb("movie/"+id); } catch(e) { console.warn(e); }if(!m)return;let title=m.title||m.name;let img=poster(m);$("#modalTitle").textContent=title;$("#modalBody").innerHTML=`<div class="detail">${img?`<img src="${img}" alt="">`:'<div class="poster"></div>'}<div><div class="eyebrow">${(m.release_date||m.year||"").toString().slice(0,4)} · ★ ${m.vote_average??m.rating??"—"}</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(m.overview||"No description available.")}</p><div>${(m.genre||"Movie")} ${(m.original_language?`· ${m.original_language.toUpperCase()}`:"")}</div><div class="actions"><button onclick="toggleSave('${m.id}')">＋ Add to My List</button><button class="secondary" onclick="trailer('${escapeHtml(title)}')">Find trailer</button></div><div class="notice">Playback and downloads appear here after an administrator adds a licensed or otherwise authorized video source.</div><div id="trailerResult"></div></div></div>`;$("#modal").classList.add("open")}
 function closeModal(){$("#modal").classList.remove("open")}
 function saved(){try{return JSON.parse(localStorage.movzWatchlist||"[]")}catch{return[]}}
 function toggleSave(id){let a=saved();a=a.includes(String(id))?a.filter(x=>x!==String(id)):[...a,String(id)];localStorage.movzWatchlist=JSON.stringify(a);renderWatch();alert(a.includes(String(id))?"Added to your list":"Removed from your list")}
 function renderWatch(){let a=saved().map(getMovie).filter(Boolean);$("#watchGrid").innerHTML=a.length?a.map(card).join(""):'<div class="empty">Your watchlist is empty. Open a movie and add it to your list.</div>'}
-async function search(){let q=$("#search").value.trim();if(!q)return;let key=localStorage.getItem("movz_tmdb_demo_key");if(key){try{let r=await fetch(`https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(q)}&api_key=${encodeURIComponent(key)}`);if(!r.ok)throw Error();let d=await r.json();movies=d.results||[];$("#sourceLabel").textContent="TMDB search results";activeGenre="All";renderGenres();$("#listTitle").textContent=`Results for “${q}”`;render(movies);return}catch(e){}}let list=movies.filter(m=>(m.title||m.name||"").toLowerCase().includes(q.toLowerCase()));$("#listTitle").textContent=`Results for “${q}”`;render(list)}
+const MOVZ_SUPABASE_URL = (window.MOVZ_CONFIG && window.MOVZ_CONFIG.SUPABASE_URL || "").replace(/\/$/,"");
+async function tmdb(path, params={}) {
+  if (!MOVZ_SUPABASE_URL || MOVZ_SUPABASE_URL.includes("YOUR-MOVZ-PROJECT-REF")) {
+    throw new Error("Add your MOVZ Supabase Project URL in movz-config.js first.");
+  }
+  const u = new URL(MOVZ_SUPABASE_URL + "/functions/v1/tmdb-proxy");
+  u.searchParams.set("path", path);
+  Object.entries(params).forEach(([k,v]) => { if (v !== undefined && v !== null && v !== "") u.searchParams.set(k, v); });
+  const r = await fetch(u.toString());
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || "Movie service request failed");
+  return data;
+}
+async function loadTrending() {
+  try {
+    const data = await tmdb("trending/movie/week");
+    movies = data.results || [];
+    $("#sourceLabel").textContent = "Live TMDB catalogue";
+    $("#listTitle").textContent = "Trending this week";
+    render(movies);
+    const gd = await tmdb("genre/movie/list");
+    const liveGenres = (gd.genres || []).map(g => ({id:g.id,name:g.name}));
+    $("#genres").innerHTML = [{id:0,name:"All"}, ...liveGenres].map(g =>
+      `<button class="${g.id===0?'active':''}" onclick="setLiveGenre(${g.id}, '${g.name.replace(/'/g,"\\'")}')">${g.name}</button>`
+    ).join("");
+  } catch (err) {
+    $("#sourceLabel").textContent = "Connection setup needed";
+    $("#movieGrid").innerHTML = '<div class="empty">MOVZ could not load live movies. Check movz-config.js, the Supabase Edge Function deployment and TMDB_API_KEY secret.</div>';
+    console.error(err);
+  }
+}
+async function setLiveGenre(id, name) {
+  $("#listTitle").textContent = name === "All" ? "Trending this week" : name;
+  document.querySelectorAll("#genres button").forEach(b=>b.classList.toggle("active", b.textContent===name));
+  try {
+    const data = id ? await tmdb("discover/movie", {with_genres:id, sort_by:"popularity.desc"}) : await tmdb("trending/movie/week");
+    movies = data.results || [];
+    render(movies);
+  } catch(err) { $("#movieGrid").innerHTML = '<div class="empty">Could not load this category.</div>'; }
+}
+async function search(){
+  const q=$("#search").value.trim(); if(!q)return;
+  try {
+    const data=await tmdb("search/movie",{query:q,page:1,include_adult:"false"});
+    movies=data.results||[];
+    $("#sourceLabel").textContent="Live TMDB search";
+    $("#listTitle").textContent=`Results for “${q}”`;
+    render(movies);
+  } catch(err) {
+    $("#movieGrid").innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';
+  }
+}
 function trailer(t){$("#trailerResult").innerHTML=`<p>Search for the official trailer: <a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t+" official trailer")}">Open YouTube results ↗</a></p>`}
 function showAI(){let q=prompt("Tell MOVZ AI what you feel like watching (e.g. a clever sci-fi film with a hopeful ending):");if(!q)return;let words=q.toLowerCase().split(/\W+/);let scored=movies.map(m=>({m,score:words.filter(w=>w.length>3&&(`${m.title||m.name} ${m.overview||""} ${m.genre||""}`).toLowerCase().includes(w)).length})).sort((a,b)=>b.score-a.score);let picks=scored.slice(0,3).map(x=>x.m);alert("MOVZ suggestions: "+(picks.map(x=>x.title||x.name).join(", ")||"Try browsing Trending now. This is local demo matching; connect an AI backend for conversational recommendations."))}
-$("#searchBtn").onclick=search;$("#search").addEventListener("keydown",e=>{if(e.key==="Enter")search()});$("#year").textContent=new Date().getFullYear();renderGenres();render();renderWatch();
+$("#searchBtn").onclick=search;$("#search").addEventListener("keydown",e=>{if(e.key==="Enter")search()});$("#year").textContent=new Date().getFullYear();renderGenres();renderWatch();loadTrending();
 </script>
 </body></html>
