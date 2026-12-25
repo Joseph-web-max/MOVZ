@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.movz-provider-gateway]
 verify_jwt = false
+
+[functions.movz-source-discovery]
+verify_jwt = false
