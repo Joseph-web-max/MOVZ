@@ -1,2 +1,5 @@
 [functions.tmdb-proxy]
 verify_jwt = false
+
+[functions.movz-provider-gateway]
+verify_jwt = false
