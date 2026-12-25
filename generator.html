@@ -180,9 +180,13 @@ function providerStatus(message,type){show($("providerStatus"),message,type);}
 function clearProviderForm(){ $("providerRecordId").value="";["pName","pBase","pEndpoint","pAuthName","pApiKey","pResponsePath","pVideoPath","pEmbed","pRights"].forEach(id=>$(id).value="");$("pMode").value="embed";$("pAuthType").value="none";$("providerStatus").classList.add("hidden");}
 async function saveProvider(){
  try{
-  const p={name:$("pName").value.trim(),mode:$("pMode").value,base_url:$("pBase").value.trim(),endpoint_template:$("pEndpoint").value.trim(),auth_type:$("pAuthType").value,auth_name:$("pAuthName").value.trim(),api_key:$("pApiKey").value,response_path:$("pResponsePath").value.trim(),video_url_path:$("pVideoPath").value.trim(),embed_url_template:$("pEmbed").value.trim(),rights_note:$("pRights").value.trim()};
+  const enteredUrl=$("pBase").value.trim();
+  if(!enteredUrl)throw new Error("Paste the provider URL first.");
+  let parsed;try{parsed=new URL(enteredUrl);}catch{throw new Error("Enter a complete valid URL beginning with https:// or http://.");}
+  if(!["https:","http:"].includes(parsed.protocol))throw new Error("Use an HTTP or HTTPS URL.");
+  const p={name:$("pName").value.trim()||parsed.hostname,mode:$("pMode").value,base_url:enteredUrl,endpoint_template:$("pEndpoint").value.trim(),auth_type:$("pAuthType").value,auth_name:$("pAuthName").value.trim(),api_key:$("pApiKey").value,response_path:$("pResponsePath").value.trim(),video_url_path:$("pVideoPath").value.trim(),embed_url_template:$("pEmbed").value.trim(),rights_note:$("pRights").value.trim()||"Pending rights review — not yet verified."};
   await providerCall({action:"save",id:$("providerRecordId").value||undefined,provider:p});
-  providerStatus("Provider saved disabled and unverified. Check its distribution rights, then verify and enable it below.","good");clearProviderForm();await loadProviders();
+  providerStatus("URL provider saved as disabled and unverified. Rights must be confirmed before it can be enabled for viewers.","good");clearProviderForm();await loadProviders();
  }catch(e){providerStatus("Could not save provider: "+e.message,"bad");}
 }
 async function loadProviders(){
